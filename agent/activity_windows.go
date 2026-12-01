@@ -7,10 +7,41 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	u16 "unicode/utf16"
+	"unsafe"
 
 	"remotefiles/internal/proto"
 )
+
+var (
+	actKernel32          = syscall.NewLazyDLL("kernel32.dll")
+	pMultiByteToWideChar = actKernel32.NewProc("MultiByteToWideChar")
+)
+
+const cpACP = 0 // CP_ACP — the system active (ANSI) code page, e.g. GBK/936 on Chinese Windows
+
+// ansiToUTF8 converts bytes in the system ANSI code page to a UTF-8 string via
+// MultiByteToWideChar. On a non-English (e.g. Chinese) Windows the .lnk ANSI
+// LocalBasePath is GBK, not UTF-8; casting it straight to a Go string yields
+// invalid UTF-8 that JSON encoding then mangles into U+FFFD. Converting through
+// the OS code page fixes that for any locale. Falls back to the raw bytes only if
+// the conversion fails.
+func ansiToUTF8(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	n, _, _ := pMultiByteToWideChar.Call(cpACP, 0, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0, 0)
+	if n == 0 {
+		return string(b)
+	}
+	buf := make([]uint16, n)
+	ret, _, _ := pMultiByteToWideChar.Call(cpACP, 0, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), uintptr(unsafe.Pointer(&buf[0])), n)
+	if ret == 0 {
+		return string(b)
+	}
+	return string(u16.Decode(buf[:ret]))
+}
 
 // recentActivity reads the Windows "Recent" shortcut folder — the OS's own list
 // of recently opened files — and returns each resolved target path with the time
@@ -100,7 +131,7 @@ func readANSIZ(b []byte, off int) string {
 	for end < len(b) && b[end] != 0 {
 		end++
 	}
-	return strings.TrimSpace(string(b[off:end]))
+	return strings.TrimSpace(ansiToUTF8(b[off:end]))
 }
 
 // readUTF16Z reads a null-terminated UTF-16LE string starting at off.
