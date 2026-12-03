@@ -163,14 +163,7 @@ func store(cfg config, p proto.StoreParams) (proto.OpResult, error) {
 		return proto.OpResult{}, fmt.Errorf("transfer interrupted: %w", err)
 	}
 
-	backup, err := backupExisting(dst)
-	if err != nil {
-		os.Remove(tmp)
-		if isWriteLocked(dst) { // opened between the pre-check and now
-			return proto.OpResult{}, errFileLocked
-		}
-		return proto.OpResult{}, fmt.Errorf("could not back up the existing file: %w", err)
-	}
+	backup := "" // backups disabled — overwrite directly, no .rf-backups
 	if err := os.Rename(tmp, dst); err != nil {
 		os.Remove(tmp)
 		if isWriteLocked(dst) {
