@@ -104,6 +104,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/invites", a.admin(a.handleCreateInvite))
 	mux.HandleFunc("DELETE /api/invites/{hash}", a.admin(a.handleDeleteInvite))
 	mux.HandleFunc("GET /api/audit", a.admin(a.handleAudit))
+	mux.HandleFunc("DELETE /api/audit", a.admin(a.handleClearAudit))
 	mux.HandleFunc("GET /api/users", a.admin(a.handleUsers))
 	mux.HandleFunc("POST /api/users", a.admin(a.handleCreateUser))
 	mux.HandleFunc("PATCH /api/users/{name}", a.admin(a.handleUpdateUser))
@@ -547,6 +548,17 @@ func (a *App) handleDeleteInvite(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.audit.Recent(300))
+}
+
+// handleClearAudit wipes the audit log. Admin-only. The clear itself is then
+// recorded, so the fresh log shows who cleared it and when.
+func (a *App) handleClearAudit(w http.ResponseWriter, r *http.Request) {
+	if err := a.audit.Clear(); err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not clear the audit log")
+		return
+	}
+	a.audit.Log(AuditEntry{Actor: actor(r), IP: clientIP(r), Action: "audit-clear", OK: true})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // ---- invite page + download ----

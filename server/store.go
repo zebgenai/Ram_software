@@ -277,3 +277,13 @@ func (a *Audit) Recent(n int) []AuditEntry {
 	}
 	return out
 }
+
+// Clear removes every audit entry by truncating the log file.
+func (a *Audit) Clear() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := os.Truncate(a.path, 0); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}

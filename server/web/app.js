@@ -733,6 +733,19 @@ function renderAudit() {
 }
 $("#audit-refresh").addEventListener("click", loadAudit);
 $("#audit-search").addEventListener("input", renderAudit);
+$("#audit-clear").addEventListener("click", async () => {
+  const ok = await promptDialog({
+    title: "Clear audit log",
+    msg: "This permanently deletes the entire audit log for everyone. This cannot be undone.\n\nType CLEAR to confirm.",
+    label: "Type CLEAR",
+    confirmText: "CLEAR",
+    okText: "Clear log",
+    danger: true,
+  });
+  if (!ok) return;
+  try { await api("DELETE", "/api/audit"); await loadAudit(); }
+  catch (err) { alert(err.message); }
+});
 
 // ---- users ----
 const roleLabel = { admin: "Admin", editor: "Editor", viewer: "Viewer" };
